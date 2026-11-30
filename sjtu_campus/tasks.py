@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import requests
 
-from sjtu_campus.changelog import record
+from sjtu_campus.changelog import load_changelog, record
 from sjtu_campus.session import CALENDAR_ORIGIN
 
 TASKS = f"{CALENDAR_ORIGIN}/api/task"
+TZ = ZoneInfo("Asia/Shanghai")
 
 
 def _stamp(value: datetime) -> str:
@@ -129,6 +131,45 @@ def set_task_status(session: requests.Session, task: dict, status: str) -> dict:
             "reminderMinutes": current.get("reminderMinutes") or 0,
         },
     )
+
+
+def _wall(value: datetime) -> datetime:
+    if value.tzinfo is not None:
+        value = value.astimezone(TZ)
+    return value.replace(tzinfo=None)
+
+
+def reminder_shifted(old_due: datetime, old_reminder: datetime, new_due: datetime) -> datetime:
+    """Keep the same lead time when the due time moves."""
+    return _wall(new_due) - (_wall(old_due) - _wall(old_reminder))
+
+
+def replace_task_time(session: requests.Session, task: dict, old_due: datetime, new_due: datetime) -> dict:
+    """Delete the task and create it again at the shifted reminder. The title stays."""
+    old_reminder = datetime.strptime(task["reminderTime"], "%Y-%m-%d %H:%M:%S")
+    new_reminder = reminder_shifted(old_due, old_reminder, new_due)
+    delete_task(session, task["id"])
+    create_task(
+        session,
+        task.get("title") or "",
+        new_reminder,
+        reminder_on=bool(task.get("reminderOn", True)),
+        reminder_minutes=task.get("reminderMinutes") or 0,
+    )
+    created = next(
+        (
+            entry
+            for entry in reversed(load_changelog())
+            if entry.get("action") == "create" and (entry.get("after") or {}).get("title") == task.get("title")
+        ),
+        None,
+    )
+    return {
+        "deleted_id": task["id"],
+        "title": task.get("title"),
+        "reminder": new_reminder,
+        "task_id": (created or {}).get("target_id"),
+    }
 
 
 def reminder_before(due: datetime, hours: float = 3) -> datetime:

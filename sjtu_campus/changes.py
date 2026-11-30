@@ -31,6 +31,16 @@ def is_submitted(item: dict) -> bool:
     return turned_in(item.get("submission") or {})
 
 
+def uncertain_reason(item: dict) -> str | None:
+    """Return why the submission cannot be judged, or None when it is clear."""
+    submission = item.get("submission") or {}
+    if submission.get("excused") or submission.get("submitted_at") or submission.get("finished_at"):
+        return None
+    if submission.get("workflow_state") in {"graded", "complete"}:
+        return "状态为已评分或已完成，但没有提交时间"
+    return None
+
+
 def submitted_items(snapshot: dict | None) -> list[dict]:
     """Items the student has already turned in, including early and late submissions."""
     rows = []
@@ -38,6 +48,19 @@ def submitted_items(snapshot: dict | None) -> list[dict]:
         if not is_submitted(item):
             continue
         rows.append(_public_item(course, item))
+    return rows
+
+
+def uncertain_items(snapshot: dict | None) -> list[dict]:
+    """Submissions the caller should show to the user instead of deciding."""
+    rows = []
+    for course, item in _indexed(snapshot).values():
+        reason = uncertain_reason(item)
+        if not reason:
+            continue
+        row = _public_item(course, item)
+        row["reason"] = reason
+        rows.append(row)
     return rows
 
 
