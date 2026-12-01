@@ -1,0 +1,14 @@
+{
+  "fetched_at": null,
+  "course": {},
+  "counts": {
+    "overdue": 0,
+    "upcoming": 0,
+    "past": 0,
+    "undated": 0
+  },
+  "overdue": [],
+  "upcoming": [],
+  "past": [],
+  "undated": []
+}

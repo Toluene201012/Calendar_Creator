@@ -5,8 +5,9 @@ description: >-
   Use when the user mentions oc.sjtu.edu.cn, Canvas assignments or quizzes,
   calendar.sjtu.edu.cn, 交我办, 任务, 日程, 同步, jAccount login, or cookies for those sites.
   Covers cookie login, fetching coursework, comparing it with the saved snapshot,
-  checking off submitted tasks, creating or deleting tasks and events, and
-  clearing agent calendar changes or their changelog.
+  checking off submitted tasks, creating or deleting tasks and events,
+  clearing agent calendar changes or their changelog, and wiping local files
+  under data/ while keeping the files.
 ---
 
 # SJTU Canvas 与交我办
@@ -55,6 +56,7 @@ description: >-
 | 删除任务「标题」 | 删除这一条。 |
 | 清除本项目创建的所有任务 | `clear_agent_tasks`。 |
 | 清空修改历史 | `clear_history`。 |
+| 删掉 data 里的内容，保留文件 | 按下面「本地数据」一节把各文件写成空壳。不删文件，不改日历。 |
 | 在某日历创建一条日程，并给出标题、起止时间和提醒提前多久 | `create_event`。 |
 | 删除刚才创建的日程 | `delete_event`。 |
 
@@ -148,6 +150,24 @@ delete_task(session, found[0]["id"])
 
 - `clear_agent_tasks(session)`：处理记录里的任务。agent 创建的任务，若标题、状态和提醒仍与记录一致，就删除。agent 只改过、原先就存在的任务，恢复成改之前的内容，不删除。记录里没有的任务不动。用户在 agent 之后又改过的任务跳过，并告诉用户。日程只留在记录里，这个函数不删日程。
 - `clear_history()`：把记录文件清空，之后重新记。不改日历。清空之后不再追踪之前的任务，这是预期行为，不要把它们补回记录。
+
+## 本地数据
+
+`data/` 只在本机，已在 `.gitignore`，不要提交，也不要把里面的课程、作业、姓名或任务标题写进仓库。文件留着，只清内容。清空这些文件不删除交我办上的任务或日程。
+
+| 文件 | 里面是什么 | 空壳 |
+| --- | --- | --- |
+| `data/canvas/index.json` | 快照索引。有学生 id、姓名，以及每门课的文件路径。 | `fetched_at`、`user`、`rules` 为 null，`courses` 为 `[]`。 |
+| `data/canvas/courses/<id>.json` | 一门课的作业和测验。 | 保留已有文件。`course` 为 `{}`，`overdue`、`upcoming`、`past`、`undated` 都是 `[]`，`counts` 四项都是 0，`fetched_at` 为 null。 |
+| `data/canvas/task_links.json` | 作业和任务的对应。 | `save_links({})`，即 `{ "links": {} }`。 |
+| `data/calendar/changelog.json` | 本项目对日历的创建、修改、删除。 | `clear_history()`，即 `{ "entries": [] }`。 |
+| `data/canvas/created_tasks.json` | 早先一次创建任务的结果。当前代码不读它。 | 若文件已在，写成 `{ "created": [], "failed": [], "found": [] }`。没有就不要新建。 |
+
+只清某一类时，只改对应文件。用户说「删掉 data 里的内容，保留文件」时，上表全部写成空壳。
+
+`clear_agent_tasks` 靠 changelog 找回要撤的任务。用户要先撤日历上的任务、再清本地记录时，先 `clear_agent_tasks`，再清文件。只说清本地数据时，不要顺便删日历任务。
+
+`index.json` 还在时，`load_snapshot()` 得到的是课程列表为空的快照，不是 `None`。下次同步会把 Canvas 上的课程和作业报成新增。向用户说明上一份本地记录是空的。不要为了避免这份报告去删掉 `index.json`。
 
 ## 加一个模块
 

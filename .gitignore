@@ -2,6 +2,5 @@ secrets/*
 !secrets/cookies.example.json
 .env
 *.session
-data/
 __pycache__/
 *.pyc
