@@ -1,5 +1,6 @@
 secrets/*
 !secrets/cookies.example.json
+!secrets/email.example.json
 .env
 *.session
 __pycache__/

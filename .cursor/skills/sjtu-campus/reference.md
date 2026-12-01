@@ -73,3 +73,30 @@
 ```
 
 `_ga` 是统计 cookie，不是登录态。
+
+## 作业报告邮件
+
+`secrets/email.json` 不进版本库。示例是 `secrets/email.example.json`。只有这两项，邮件发给 `email` 自己：
+
+```json
+{
+  "email": "",
+  "authorization_code": ""
+}
+```
+
+`email` 是完整邮箱。交大邮箱登录时用 `@` 前面的 jAccount，其他邮箱用完整地址。不要把授权码写进示例文件。
+
+发信服务器按下表选择，不写进 `email.json`。端口 465 用 SSL，587 用 STARTTLS。
+
+| 域名 | 服务器 | 端口 |
+| --- | --- | --- |
+| `sjtu.edu.cn` | `mail.sjtu.edu.cn` | 465 |
+| `qq.com`、`foxmail.com` | `smtp.qq.com` | 465 |
+| `163.com` | `smtp.163.com` | 465 |
+| `126.com` | `smtp.126.com` | 465 |
+| `yeah.net` | `smtp.yeah.net` | 465 |
+| `gmail.com` | `smtp.gmail.com` | 465 |
+| `outlook.com`、`hotmail.com`、`live.com` | `smtp.office365.com` | 587 |
+
+表里没有的域名不能发。

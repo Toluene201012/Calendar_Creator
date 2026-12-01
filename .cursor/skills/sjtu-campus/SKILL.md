@@ -6,8 +6,8 @@ description: >-
   calendar.sjtu.edu.cn, 交我办, 任务, 日程, 同步, jAccount login, or cookies for those sites.
   Covers cookie login, fetching coursework, comparing it with the saved snapshot,
   checking off submitted tasks, creating or deleting tasks and events,
-  clearing agent calendar changes or their changelog, and wiping local files
-  under data/ while keeping the files.
+  clearing agent calendar changes or their changelog, wiping local files
+  under data/ while keeping the files, and emailing a short coursework report.
 ---
 
 # SJTU Canvas 与交我办
@@ -29,7 +29,7 @@ description: >-
 
 问清并得到确认之前，不创建、不修改。
 
-列出的内容包括：会读取哪里、会改哪些任务或日程、提醒提前多久、会不会保存快照、会不会改 changelog。用户改口后，按新的范围再列一次并等待确认。
+列出的内容包括：会读取哪里、会改哪些任务或日程、提醒提前多久、会不会保存快照、会不会改 changelog、会不会发邮件。用户改口后，按新的范围再列一次并等待确认。
 
 范围和动作都已经说清时直接执行。点名了某一条任务的完成或删除，以及「同步课程作业信息」，都属于已经说清。
 
@@ -44,6 +44,7 @@ description: >-
 | `sjtu_campus/tasks.py` | 创建、列出、修改、删除任务。`set_task_status` 把任务打勾或取消。每次写入都会记入 changelog。 |
 | `sjtu_campus/events.py` | 创建、列出、删除日程。按日历名称查 id。创建和删除会记入 changelog。 |
 | `sjtu_campus/changelog.py` | 保存日历写入记录。`clear_agent_tasks` 只撤 agent 的任务，`clear_history` 只清空记录。 |
+| `sjtu_campus/mail.py` | 生成简短作业报告，用 `secrets/email.json` 里的邮箱和授权码发给自己。不写日历，不改快照。 |
 
 这些函数都是零件。按用户这句话挑选调用，不要再包一层写死的总流程：
 
@@ -59,6 +60,8 @@ description: >-
 | 删掉 data 里的内容，保留文件 | 按下面「本地数据」一节把各文件写成空壳。不删文件，不改日历。 |
 | 在某日历创建一条日程，并给出标题、起止时间和提醒提前多久 | `create_event`。 |
 | 删除刚才创建的日程 | `delete_event`。 |
+| 把作业报告发到邮箱 | 按下面「作业报告」生成简报并 `send_report`。不改日历，不保存快照。 |
+| 给我看作业报告 | 只 `build_report`，在对话里给出，不发信。 |
 
 请求体和易错点在 [reference.md](reference.md)。
 
@@ -168,6 +171,47 @@ delete_task(session, found[0]["id"])
 `clear_agent_tasks` 靠 changelog 找回要撤的任务。用户要先撤日历上的任务、再清本地记录时，先 `clear_agent_tasks`，再清文件。只说清本地数据时，不要顺便删日历任务。
 
 `index.json` 还在时，`load_snapshot()` 得到的是课程列表为空的快照，不是 `None`。下次同步会把 Canvas 上的课程和作业报成新增。向用户说明上一份本地记录是空的。不要为了避免这份报告去删掉 `index.json`。
+
+## 作业报告
+
+用 `build_report(current, previous, problems)` 生成下面这份简报，不要另写一种版式。`send_report` 负责发出，收件人就是发件人自己。
+
+邮箱和授权码只放在 `secrets/email.json`，只有 `email` 和 `authorization_code` 两项。用户发在对话里时，立刻 `save_mail`，回复里不要出现授权码，也不要索要 jAccount 密码。任一项是空的，先让用户写上，不要发信。
+
+发信服务器按邮箱域名从 [reference.md](reference.md) 的表里选。表里没有的域名不要猜，告诉用户这个邮箱还不能发。
+
+「把作业报告发到邮箱」时：`previous = load_snapshot()`，`current = fetch_snapshot()`，然后发信。不改日历，不 `save_snapshot`。和「同步课程作业信息」一起说时，用同一次取出的两份快照，在保存快照之前生成报告。同步自己的步骤仍按「同步」一节。
+
+`problems` 只放这次执行里真实遇到的问题，一条一事：登录或接口失败、任务对不上、创建或修改失败、用户改过所以跳过。没遇到就传空列表。提交状态不确定的作业由 `build_report` 自己写进问题一节，不要再写一条。
+
+已提交的作业不进「未交或今天截止」，迟交但已经交过的也不进。没有截止时间的不进这一节。上一份快照里没有课程时，新发布和有修改两节写「没有上次记录」，不要把现有作业全部列成新发布。某一节没有内容时写 `无`。同一门课的课名只出现一次。一节超过 12 条时，后面写「还有 N 条」。
+
+课程名长于 12 个字、作业名长于 16 个字时，去掉学期和课号，仍超长就留开头到能看懂的位置。
+
+```
+作业报告 12-01 22:06
+
+未交或今天截止
+程序设计思想与方法（1）
+- 小测 · 11-28 未交
+- 实验 · 今天 23:59
+高等数学A（1）
+- 习题 · 今天 22:00 已过
+
+新发布
+程序设计思想与方法（1）
+- 阅读 · 截止 12-09 23:59
+
+有修改
+程序设计思想与方法（1）
+- 第三次作业 · 截止 12-05 23:59 → 12-07 18:00，分值 10 → 15，要求有改动
+
+这次的问题
+- 程序设计思想与方法（1） / 某作业 · 提交状态不确定
+- 日历登录失败，任务没建成
+```
+
+发出后在对话里给出同一份简报。登录失败时告诉用户检查邮箱和授权码，不要把授权码写出来。
 
 ## 加一个模块
 
