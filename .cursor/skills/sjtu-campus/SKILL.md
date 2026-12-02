@@ -37,7 +37,7 @@ description: >-
 
 | 模块 | 职责 |
 | --- | --- |
-| `sjtu_campus/session.py` | 读 `secrets/cookies.json`，没有有效内容时读 `secrets/cookies.example.json`。打开 Canvas 和日历会话。 |
+| `sjtu_campus/session.py` | 读 `secrets/cookies.json`，没有有效内容时读 `secrets/cookies.example.json`。Canvas 有 `token` 时用它，否则用 cookie。日历仍用 cookie。 |
 | `sjtu_campus/canvas.py` | 读取课程、作业、测验。`fetch_snapshot` 只放在内存里，`load_snapshot` / `save_snapshot` 读写 `data/canvas/`。 |
 | `sjtu_campus/changes.py` | 对比两份快照：课程变动、作业要求或时间变动、新提交。只返回结果。 |
 | `sjtu_campus/links.py` | 记录作业和任务的对应关系，并按调用者给出的规则匹配。 |
@@ -71,7 +71,7 @@ description: >-
 
 Cookie 只放在 secrets 文件里。
 
-- **Canvas**（`oc.sjtu.edu.cn`）：`_normandy_session`、`_legacy_normandy_session`、`log_session_id`。`canvas_session()` 直接请求 `https://oc.sjtu.edu.cn/api/v1`。
+- **Canvas**（`oc.sjtu.edu.cn`）：先看 `token`。它非空时，`canvas_session()` 只发送 `Authorization: Bearer`，不附带 Canvas cookie，直接请求 `https://oc.sjtu.edu.cn/api/v1`。`token` 为空时才用 `_normandy_session`、`_legacy_normandy_session`、`log_session_id`。不要在对话里打印 `token`。
 - **交我办外壳**（`my.sjtu.edu.cn`）：这里的 `JSESSIONID` 只能读该站，包括 `GET /api/calendar/today`。它不能创建任务或日程。
 - **日历应用**（`calendar.sjtu.edu.cn`）：`https://my.sjtu.edu.cn/ui/calendar/` 是这个站点的 iframe。该站自己的 `JSESSIONID` 不是登录态。登录态是 `jaccount.sjtu.edu.cn` 上的 `JAAuthCookie` 和 `JATrustCookie`。`calendar_session()` 带着这些 cookie 访问 `GET https://calendar.sjtu.edu.cn/login`，跟完 jAccount，再把新的日历 `JSESSIONID` 写回同一个 secrets 文件。
 

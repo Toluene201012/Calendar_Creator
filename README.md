@@ -32,7 +32,7 @@ pip install -r requirements.txt
 
 | 站点 | 所需 cookie | 用途 |
 | --- | --- | --- |
-| `oc.sjtu.edu.cn` | `_normandy_session`、`_legacy_normandy_session`、`log_session_id` | 读取 Canvas |
+| `oc.sjtu.edu.cn` | `token`。为空时才用 `_normandy_session`、`_legacy_normandy_session`、`log_session_id` | 读取 Canvas |
 | `jaccount.sjtu.edu.cn` | `JAAuthCookie`、`JATrustCookie`，以及该站的 `JSESSIONID` | 登录交我办日历。登录成功后，新的日历 `JSESSIONID` 会写回该文件 |
 | `my.sjtu.edu.cn` | `JSESSIONID` | 只能读取交我办页面，不能创建任务或日程 |
 

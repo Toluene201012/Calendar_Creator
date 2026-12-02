@@ -54,9 +54,16 @@ def apply_host(session: requests.Session, data: dict, host: str) -> None:
 
 
 def canvas_session() -> requests.Session:
+    """Open Canvas. A non-empty oc.sjtu.edu.cn token replaces the site cookies."""
     _path, data = load_store()
     session = new_session()
-    apply_host(session, data, "oc.sjtu.edu.cn")
+    bucket = data.get("oc.sjtu.edu.cn") or {}
+    token = str(bucket.get("token") or "").strip()
+    if token:
+        session.headers["Authorization"] = f"Bearer {token}"
+        return session
+    cookies = {key: value for key, value in bucket.items() if key != "token"}
+    apply_host(session, {"oc.sjtu.edu.cn": cookies}, "oc.sjtu.edu.cn")
     return session
 
 

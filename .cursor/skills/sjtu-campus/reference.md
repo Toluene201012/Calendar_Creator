@@ -59,7 +59,7 @@
 
 ```json
 {
-  "oc.sjtu.edu.cn": {"_normandy_session": "", "_legacy_normandy_session": "", "log_session_id": ""},
+  "oc.sjtu.edu.cn": {"_normandy_session": "", "_legacy_normandy_session": "", "log_session_id": "", "token": ""},
   "my.sjtu.edu.cn": {"JSESSIONID": ""},
   "calendar.sjtu.edu.cn": {"JSESSIONID": "", "PORTAL_LOCALE": "zh"},
   "jaccount.sjtu.edu.cn": {
