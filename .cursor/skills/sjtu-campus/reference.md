@@ -60,8 +60,7 @@
 ```json
 {
   "oc.sjtu.edu.cn": {"_normandy_session": "", "_legacy_normandy_session": "", "log_session_id": "", "token": ""},
-  "my.sjtu.edu.cn": {"JSESSIONID": ""},
-  "calendar.sjtu.edu.cn": {"JSESSIONID": "", "PORTAL_LOCALE": "zh"},
+  "calendar.sjtu.edu.cn": {"JSESSIONID": ""},
   "jaccount.sjtu.edu.cn": {
     "JAAuthCookie": "",
     "JATrustCookie": "",
@@ -71,8 +70,6 @@
   }
 }
 ```
-
-`_ga` 是统计 cookie，不是登录态。
 
 ## 作业报告邮件
 

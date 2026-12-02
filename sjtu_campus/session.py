@@ -75,7 +75,7 @@ def calendar_session() -> requests.Session:
     """
     path, data = load_store()
     session = new_session()
-    for host in ("jaccount.sjtu.edu.cn", "calendar.sjtu.edu.cn", ".sjtu.edu.cn"):
+    for host in ("jaccount.sjtu.edu.cn", "calendar.sjtu.edu.cn"):
         apply_host(session, data, host)
     probe = session.get(f"{CALENDAR_ORIGIN}/api/calendar/list", timeout=20, allow_redirects=False)
     if probe.status_code == 200 and probe.headers.get("content-type", "").startswith("application/json"):
@@ -87,7 +87,8 @@ def calendar_session() -> requests.Session:
         raise RuntimeError("jAccount cookies did not finish the calendar login")
     refreshed = data.setdefault("calendar.sjtu.edu.cn", {})
     for cookie in session.cookies:
-        if cookie.domain.endswith("calendar.sjtu.edu.cn") and cookie.value:
+        if cookie.domain.endswith("calendar.sjtu.edu.cn") and cookie.name == "JSESSIONID" and cookie.value:
             refreshed[cookie.name] = cookie.value
+    refreshed.pop("PORTAL_LOCALE", None)
     save_store(path, data)
     return session
