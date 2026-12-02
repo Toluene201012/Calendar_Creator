@@ -30,9 +30,11 @@ pip install -r requirements.txt
 
 将 `secrets/cookies.example.json` 复制为 `secrets/cookies.json`，并填入浏览器中已登录会话的 cookie。`cookies.json` 与 `data/` 不会纳入版本库。`cookies.json` 为空时，程序改读 example 文件。
 
+Canvas 的 `token` 需要自行在网站上获取。登录 [oc.sjtu.edu.cn](https://oc.sjtu.edu.cn) 后，打开账户设置中的访问许可证，新建一个访问令牌，并把当时显示的令牌填入 `oc.sjtu.edu.cn` 的 `token`。离开该页面后无法再查看完整令牌，请当场复制。不要把令牌发到对话里。`token` 为空时，仍使用表中的 Canvas cookie。
+
 | 站点 | 所需 cookie | 用途 |
 | --- | --- | --- |
-| `oc.sjtu.edu.cn` | `token`。为空时才用 `_normandy_session`、`_legacy_normandy_session`、`log_session_id` | 读取 Canvas |
+| `oc.sjtu.edu.cn` | `token`为空时才用 `_normandy_session`、`_legacy_normandy_session`、`log_session_id` | 读取 Canvas |
 | `jaccount.sjtu.edu.cn` | `JAAuthCookie`、`JATrustCookie`，以及该站的 `JSESSIONID` | 登录交我办日历。登录成功后，新的日历 `JSESSIONID` 会写回该文件 |
 
 Cookie 失效时，请重新登录相应网站，并更新 `secrets/cookies.json`。
