@@ -100,3 +100,5 @@
 | `outlook.com`、`hotmail.com`、`live.com` | `smtp.office365.com` | 587 |
 
 表里没有的域名不能发。
+
+已经写进报告的条目在 `data/canvas/reported.json`，形如 `{ "attention": [], "added": [], "changes": [] }`。`attention` 和 `added` 是作业身份。`changes` 是某次字段变化。提交状态不确定不写进报告，也不放进未交。

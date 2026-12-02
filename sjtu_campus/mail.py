@@ -15,14 +15,12 @@ from email.message import EmailMessage
 from zoneinfo import ZoneInfo
 
 from sjtu_campus.canvas import iter_items, parse_time
-from sjtu_campus.changes import diff_snapshots, is_submitted, uncertain_items, uncertain_reason
+from sjtu_campus.changes import diff_snapshots, is_submitted, item_key, uncertain_reason
 from sjtu_campus.session import ROOT
 
 PATH = ROOT / "secrets" / "email.json"
+SEEN_PATH = ROOT / "data" / "canvas" / "reported.json"
 TZ = ZoneInfo("Asia/Shanghai")
-COURSE_LIMIT = 12
-ITEM_LIMIT = 16
-SECTION_LIMIT = 12
 
 _HOSTS = {
     "sjtu.edu.cn": ("mail.sjtu.edu.cn", 465, "ssl"),
@@ -36,11 +34,6 @@ _HOSTS = {
     "hotmail.com": ("smtp.office365.com", 587, "starttls"),
     "live.com": ("smtp.office365.com", 587, "starttls"),
 }
-_SEMESTER = re.compile(
-    r"[(（\[]?\s*20\d{2}\s*[-–]\s*20\d{2}(?:\s*[-–]\s*[0-9])?\s*(?:学年)?(?:第?[一二12]学期)?(?:[春夏秋冬]季)?\s*[)）\]]?"
-)
-_CODE = re.compile(r"\b[A-Z]{2,}\d{3,}[A-Z0-9]*\b")
-_CODE_BRACKETS = re.compile(r"[\[（(][A-Za-z0-9._-]{2,}[\]）)]")
 _FIELD_LABEL = {
     "name": "名称",
     "due_at": "截止",
@@ -76,54 +69,40 @@ def save_mail(email: str, authorization_code: str) -> None:
     PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
 
 
-def shorten(text: str | None, limit: int) -> str:
-    """Drop semester and course-code boilerplate, then keep a readable prefix."""
-    raw = re.sub(r"\s+", " ", (text or "").strip())
-    if not raw:
-        return "未命名"
-    cleaned = _SEMESTER.sub(" ", raw)
-    cleaned = _CODE.sub(" ", cleaned)
-    cleaned = _CODE_BRACKETS.sub(" ", cleaned)
-    cleaned = re.sub(r"[-–—_/|]+", " ", cleaned)
-    cleaned = re.sub(r"\s+", " ", cleaned).strip(" -–—_")
-    chosen = cleaned or raw
-    parts = [part for part in chosen.split(" ") if part]
-    chinese = [part for part in parts if re.search(r"[\u4e00-\u9fff]", part)]
-    if chinese:
-        chosen = "".join(chinese)
-    if len(chosen) <= limit:
-        return chosen
-    clipped = chosen[: limit - 1]
-    if " " in chosen:
-        word = clipped.rsplit(" ", 1)[0]
-        if len(word) >= max(4, limit // 2):
-            clipped = word
-    return clipped.rstrip(" :,-–—/|") + "…"
-
-
 def build_report(
     current: dict | None,
     previous: dict | None,
     problems: list[str] | None = None,
     now: datetime | None = None,
 ) -> str:
-    """Render the four-section report. An empty previous snapshot is not a baseline."""
+    """Render the four-section report. An empty previous snapshot is not a baseline.
+
+    Items already written into an earlier report are left out. This call records
+    the items it includes, so the next call does not repeat them.
+    """
     moment = now or datetime.now(TZ)
     if moment.tzinfo is None:
         moment = moment.replace(tzinfo=TZ)
     else:
         moment = moment.astimezone(TZ)
+    seen = _load_seen()
     baseline = previous if _has_courses(previous) else None
     diff = diff_snapshots(baseline, current)
+    attention, attention_ids = _attention(current, moment, seen["attention"])
     lines = [f"作业报告 {moment:%m-%d %H:%M}", ""]
-    lines.extend(_section("未交或今天截止", _grouped(_attention(current, moment))))
+    lines.extend(_section("未交或今天截止", _grouped(attention)))
+    added_ids: list[str] = []
+    change_ids: list[str] = []
     if baseline is None:
         lines.extend(_section("新发布", ["没有上次记录"]))
         lines.extend(_section("有修改", ["没有上次记录"]))
     else:
-        lines.extend(_section("新发布", _grouped(_added(diff))))
-        lines.extend(_section("有修改", _grouped(_changed(diff))))
-    lines.extend(_section("这次的问题", _bullets(_problems(current, problems))))
+        added, added_ids = _added(diff, seen["added"])
+        changed, change_ids = _changed(diff, seen["changes"])
+        lines.extend(_section("新发布", _grouped(added)))
+        lines.extend(_section("有修改", _grouped(changed)))
+    lines.extend(_section("这次的问题", _bullets(_problems(problems))))
+    _remember(seen, attention_ids, added_ids, change_ids)
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -166,13 +145,16 @@ def _has_courses(snapshot: dict | None) -> bool:
     return False
 
 
-def _attention(snapshot: dict | None, now: datetime) -> list[str]:
+def _attention(snapshot: dict | None, now: datetime, seen: set[str]) -> tuple[list[tuple[str, str]], list[str]]:
     rows = []
     if not snapshot:
-        return rows
+        return [], []
     for payload in snapshot.get("courses") or []:
         for course, item in iter_items(payload):
             if is_submitted(item) or uncertain_reason(item):
+                continue
+            key = item_key(course.get("id"), item)
+            if key in seen:
                 continue
             due = parse_time(item.get("due_at"))
             if due is None:
@@ -181,54 +163,62 @@ def _attention(snapshot: dict | None, now: datetime) -> list[str]:
             today = local.date() == now.date()
             if item.get("status") != "overdue" and not today:
                 continue
-            rows.append((0 if today else 1, local, course, item, today))
-    rows.sort(key=lambda row: (row[0], row[1]))
+            rows.append((0 if today else 1, local, course, item, today, key))
+    rows.sort(key=lambda row: (row[0], row[1], row[5]))
     lines = []
-    for _order, local, course, item, today in rows:
+    keys = []
+    for _order, local, course, item, today, key in rows:
         if today and local < now:
             when = f"今天 {local:%H:%M} 已过"
         elif today:
             when = f"今天 {local:%H:%M}"
         else:
             when = f"{local:%m-%d} 未交"
-        lines.append((shorten(course.get("name"), COURSE_LIMIT), f"{shorten(item.get('name'), ITEM_LIMIT)} · {when}"))
-    return lines
+        lines.append((_label(course.get("name")), f"{_label(item.get('name'))} · {when}"))
+        keys.append(key)
+    return lines, keys
 
 
-def _added(diff: dict) -> list[str]:
+def _added(diff: dict, seen: set[str]) -> tuple[list[tuple[str, str]], list[str]]:
     rows = []
     for item in diff.get("items_added") or []:
+        key = item.get("key") or ""
+        if not key or key in seen:
+            continue
         due = parse_time(item.get("due_at"))
         when = "无截止" if due is None else f"截止 {_clock(due.astimezone(TZ))}"
-        rows.append((due or datetime.max.replace(tzinfo=TZ), (shorten(item.get("course_name"), COURSE_LIMIT), f"{shorten(item.get('name'), ITEM_LIMIT)} · {when}")))
-    rows.sort(key=lambda row: row[0])
-    return [pair for _due, pair in rows]
+        rows.append((due or datetime.max.replace(tzinfo=TZ), key, (_label(item.get("course_name")), f"{_label(item.get('name'))} · {when}")))
+    rows.sort(key=lambda row: (row[0], row[1]))
+    return [pair for _due, _key, pair in rows], [key for _due, key, _pair in rows]
 
 
-def _changed(diff: dict) -> list[str]:
+def _changed(diff: dict, seen: set[str]) -> tuple[list[tuple[str, str]], list[str]]:
     lines = []
+    keys = []
     for item in diff.get("item_changes") or []:
         bits = []
+        fresh = []
         for field in item.get("fields") or []:
+            ident = _change_id(item.get("key") or "", field)
+            if ident in seen:
+                continue
             bit = _field_bit(field)
-            if bit:
-                bits.append(bit)
+            if not bit:
+                continue
+            bits.append(bit)
+            fresh.append(ident)
         if not bits:
             continue
-        lines.append((shorten(item.get("course_name"), COURSE_LIMIT), f"{shorten(item.get('name'), ITEM_LIMIT)} · " + "，".join(bits)))
-    return lines
+        lines.append((_label(item.get("course_name")), f"{_label(item.get('name'))} · " + "，".join(bits)))
+        keys.extend(fresh)
+    return lines, keys
 
 
-def _problems(snapshot: dict | None, extra: list[str] | None) -> list[str]:
+def _problems(extra: list[str] | None) -> list[str]:
     lines = []
     seen = set()
-    for item in uncertain_items(snapshot):
-        line = _named(item) + " · 提交状态不确定"
-        if line not in seen:
-            seen.add(line)
-            lines.append(line)
     for problem in extra or []:
-        text = _clip(str(problem).strip(), 40)
+        text = re.sub(r"\s+", " ", str(problem).strip())
         if text and text not in seen:
             seen.add(text)
             lines.append(text)
@@ -243,7 +233,7 @@ def _field_bit(field: dict) -> str:
     if name in _TIME_FIELDS:
         return f"{label} {_clock_value(field.get('before'))} → {_clock_value(field.get('after'))}"
     if name == "name":
-        return f"名称 {shorten(field.get('before'), ITEM_LIMIT)} → {shorten(field.get('after'), ITEM_LIMIT)}"
+        return f"名称 {_label(field.get('before'))} → {_label(field.get('after'))}"
     before = _compact(field.get("before"))
     after = _compact(field.get("after"))
     if before == after:
@@ -259,39 +249,24 @@ def _grouped(pairs: list[tuple[str, str]]) -> list[str]:
             order.append(course)
             grouped[course] = []
         grouped[course].append(rest)
-    shown = 0
-    hidden = 0
     lines: list[str] = []
     for course in order:
-        rests = grouped[course]
-        room = SECTION_LIMIT - shown
-        if room <= 0:
-            hidden += len(rests)
-            continue
         lines.append(course)
-        take = rests[:room]
-        lines.extend(f"- {rest}" for rest in take)
-        shown += len(take)
-        hidden += len(rests) - len(take)
-    if hidden:
-        lines.append(f"还有 {hidden} 条")
+        lines.extend(f"- {rest}" for rest in grouped[course])
     return lines
 
 
 def _bullets(rows: list[str]) -> list[str]:
-    shown = rows[:SECTION_LIMIT]
-    lines = [f"- {row}" for row in shown]
-    if len(rows) > SECTION_LIMIT:
-        lines.append(f"还有 {len(rows) - SECTION_LIMIT} 条")
-    return lines
+    return [f"- {row}" for row in rows]
 
 
 def _section(title: str, rows: list[str]) -> list[str]:
     return [title, *(rows or ["无"]), ""]
 
 
-def _named(item: dict) -> str:
-    return f"{shorten(item.get('course_name'), COURSE_LIMIT)} / {shorten(item.get('name'), ITEM_LIMIT)}"
+def _label(value) -> str:
+    text = "" if value is None else str(value).strip()
+    return text or "未命名"
 
 
 def _clock(value: datetime) -> str:
@@ -307,21 +282,43 @@ def _clock_value(value) -> str:
     return _compact(value)
 
 
-def _clip(text: str, limit: int) -> str:
-    text = re.sub(r"\s+", " ", text).strip()
-    if len(text) <= limit:
-        return text
-    return text[: limit - 1] + "…"
-
-
 def _compact(value) -> str:
     if value is None or value == "":
         return "无"
     if isinstance(value, list):
-        text = ",".join(str(part) for part in value)
-    else:
-        text = str(value)
-    return shorten(text, 12)
+        return ",".join(str(part) for part in value)
+    return str(value)
+
+
+def _change_id(key: str, field: dict) -> str:
+    payload = {
+        "key": key,
+        "field": field.get("field"),
+        "before": field.get("before"),
+        "after": field.get("after"),
+    }
+    return json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str)
+
+
+def _load_seen() -> dict[str, set[str]]:
+    found = {"attention": set(), "added": set(), "changes": set()}
+    if not SEEN_PATH.exists():
+        return found
+    data = json.loads(SEEN_PATH.read_text())
+    for name in found:
+        found[name] = {str(item) for item in data.get(name) or []}
+    return found
+
+
+def _remember(seen: dict[str, set[str]], attention: list[str], added: list[str], changes: list[str]) -> None:
+    if not attention and not added and not changes:
+        return
+    seen["attention"].update(attention)
+    seen["added"].update(added)
+    seen["changes"].update(changes)
+    SEEN_PATH.parent.mkdir(parents=True, exist_ok=True)
+    payload = {name: sorted(values) for name, values in seen.items()}
+    SEEN_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
 
 
 def _login_name(email: str) -> str:
