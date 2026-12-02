@@ -35,7 +35,7 @@ Canvas 的 `token` 需要自行在网站上获取。登录 [oc.sjtu.edu.cn](http
 | 站点 | 所需 cookie | 用途 |
 | --- | --- | --- |
 | `oc.sjtu.edu.cn` | `token`为空时才用 `_normandy_session`、`_legacy_normandy_session`、`log_session_id` | 读取 Canvas |
-| `jaccount.sjtu.edu.cn` | `JAAuthCookie`、`JATrustCookie`，以及该站的 `JSESSIONID` | 登录交我办日历。登录成功后，新的日历 `JSESSIONID` 会写回该文件 |
+| `jaccount.sjtu.edu.cn` | `JAAuthCookie`、`JATrustCookie`，以及该站的 `JSESSIONID` | 登录交我办日历。程序用这些 cookie 完成登录，不保存日历站点自己的 cookie |
 
 Cookie 失效时，请重新登录相应网站，并更新 `secrets/cookies.json`。
 

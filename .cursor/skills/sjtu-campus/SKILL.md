@@ -72,7 +72,7 @@ description: >-
 Cookie 只放在 secrets 文件里。
 
 - **Canvas**（`oc.sjtu.edu.cn`）：先看 `token`。它非空时，`canvas_session()` 只发送 `Authorization: Bearer`，不附带 Canvas cookie，直接请求 `https://oc.sjtu.edu.cn/api/v1`。`token` 为空时才用 `_normandy_session`、`_legacy_normandy_session`、`log_session_id`。不要在对话里打印 `token`。
-- **日历应用**（`calendar.sjtu.edu.cn`）：该站自己的 `JSESSIONID` 不是登录态。登录态是 `jaccount.sjtu.edu.cn` 上的 `JAAuthCookie` 和 `JATrustCookie`。`calendar_session()` 带着这些 cookie 访问 `GET https://calendar.sjtu.edu.cn/login`，跟完 jAccount，再把新的日历 `JSESSIONID` 写回同一个 secrets 文件。不保存 `PORTAL_LOCALE`。
+- **日历应用**（`calendar.sjtu.edu.cn`）：登录态是 `jaccount.sjtu.edu.cn` 上的 `JAAuthCookie` 和 `JATrustCookie`。`calendar_session()` 带着这些 cookie 访问 `GET https://calendar.sjtu.edu.cn/login`，跟完 jAccount。这次会话里的日历 `JSESSIONID` 不写回 secrets 文件。
 
 日历接口 302 到 `/login` 时，先刷新这次会话。secrets 里没有 jAccount cookie 时，让用户把 cookie 写进文件，不要改用浏览器点击。
 

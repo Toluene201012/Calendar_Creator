@@ -60,7 +60,6 @@
 ```json
 {
   "oc.sjtu.edu.cn": {"_normandy_session": "", "_legacy_normandy_session": "", "log_session_id": "", "token": ""},
-  "calendar.sjtu.edu.cn": {"JSESSIONID": ""},
   "jaccount.sjtu.edu.cn": {
     "JAAuthCookie": "",
     "JATrustCookie": "",

@@ -70,25 +70,18 @@ def canvas_session() -> requests.Session:
 def calendar_session() -> requests.Session:
     """Return a session that can call calendar.sjtu.edu.cn write APIs.
 
-    The calendar site's own JSESSIONID is not a login. jAccount cookies on
-    jaccount.sjtu.edu.cn complete the OAuth redirect and refresh it.
+    jAccount cookies complete the login. The calendar JSESSIONID exists only
+    in this session and is not stored.
     """
-    path, data = load_store()
+    _path, data = load_store()
     session = new_session()
-    for host in ("jaccount.sjtu.edu.cn", "calendar.sjtu.edu.cn"):
-        apply_host(session, data, host)
-    probe = session.get(f"{CALENDAR_ORIGIN}/api/calendar/list", timeout=20, allow_redirects=False)
-    if probe.status_code == 200 and probe.headers.get("content-type", "").startswith("application/json"):
-        body = probe.json()
-        if body.get("success"):
-            return session
+    apply_host(session, data, "jaccount.sjtu.edu.cn")
     login = session.get(f"{CALENDAR_ORIGIN}/login", timeout=25, allow_redirects=True)
     if "calendar.sjtu.edu.cn" not in login.url:
         raise RuntimeError("jAccount cookies did not finish the calendar login")
-    refreshed = data.setdefault("calendar.sjtu.edu.cn", {})
-    for cookie in session.cookies:
-        if cookie.domain.endswith("calendar.sjtu.edu.cn") and cookie.name == "JSESSIONID" and cookie.value:
-            refreshed[cookie.name] = cookie.value
-    refreshed.pop("PORTAL_LOCALE", None)
-    save_store(path, data)
+    probe = session.get(f"{CALENDAR_ORIGIN}/api/calendar/list", timeout=20, allow_redirects=False)
+    if probe.status_code != 200 or not probe.headers.get("content-type", "").startswith("application/json"):
+        raise RuntimeError("calendar login did not reach the calendar API")
+    if not probe.json().get("success"):
+        raise RuntimeError("calendar login did not reach the calendar API")
     return session
